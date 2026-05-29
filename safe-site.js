@@ -9,7 +9,7 @@ const PORT = Number(process.env.PORT || 5001);
 const COOKIE_NAME = 'safe_bank_session';
 const ENABLE_DATABASE = process.env.ENABLE_DATABASE === 'true';
 
-const USERS = ['user1', 'user2', 'user3'];
+const DEFAULT_BALANCE = 1000;
 const sessions = new Map();
 const accounts = new Map([
   ['user1', 1000],
@@ -71,7 +71,7 @@ function escapeHtml(value) {
     .replaceAll("'", '&#39;');
 }
 
-function shell(title, body) {
+function shell(title, body, showNav = true) {
   return `<!doctype html>
 <html lang="ru">
 <head>
@@ -80,34 +80,78 @@ function shell(title, body) {
   <title>${escapeHtml(title)}</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: Arial, sans-serif; background: #f0fdf4; color: #064e3b; }
-    header { background: #047857; color: #fff; padding: 22px 24px; }
-    header h1 { margin: 0 0 14px; font-size: 28px; }
-    nav { display: flex; flex-wrap: wrap; gap: 10px; }
-    nav a, .button { border: 0; border-radius: 10px; padding: 11px 15px; background: #064e3b; color: #fff; text-decoration: none; cursor: pointer; font-size: 15px; }
-    nav a { background: #fff; color: #047857; }
-    main { max-width: 980px; margin: 28px auto; padding: 0 18px 36px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(285px, 1fr)); gap: 18px; }
-    .card { background: #fff; border: 1px solid #bbf7d0; border-radius: 18px; padding: 22px; box-shadow: 0 10px 24px rgba(6,78,59,.08); }
-    label { display: block; margin: 14px 0 7px; font-weight: 700; }
-    input, select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #a7f3d0; font-size: 15px; }
-    .button.primary { background: #059669; width: 100%; margin-top: 16px; }
-    .amount { font-size: 36px; font-weight: 800; margin: 6px 0 12px; }
-    .status { border-left: 5px solid #059669; }
-    .blocked { border-left: 5px solid #ea580c; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 10px; border-bottom: 1px solid #d1fae5; text-align: left; }
-    th { background: #ecfdf5; }
+    body {
+      margin: 0;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      background: #f2f6f3;
+      color: #1f2d2a;
+    }
+    header {
+      background: #17352f;
+      color: #f8fff8;
+      padding: 22px 24px;
+      border-bottom: 4px solid #38a169;
+    }
+    header h1 { margin: 0 0 12px; font-size: 24px; font-weight: 750; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; }
+    nav a, .button {
+      border: 0;
+      border-radius: 7px;
+      padding: 10px 14px;
+      background: #17352f;
+      color: #fff;
+      text-decoration: none;
+      cursor: pointer;
+      font-size: 15px;
+      font-weight: 650;
+    }
+    nav a { background: rgba(255,255,255,.13); color: #f8fff8; }
+    main { max-width: 960px; margin: 26px auto; padding: 0 18px 38px; }
+    .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 16px; align-items: start; }
+    .card {
+      background: #fbfffc;
+      border: 1px solid #d2e3d8;
+      border-radius: 8px;
+      padding: 22px;
+      box-shadow: 0 8px 20px rgba(23,53,47,.08);
+    }
+    .auth { max-width: 440px; margin: 56px auto; }
+    .eyebrow { margin: 0 0 8px; color: #26724f; font-size: 13px; font-weight: 750; text-transform: uppercase; }
+    .muted { color: #61716b; line-height: 1.45; }
+    label { display: block; margin: 16px 0 7px; font-weight: 700; }
+    input {
+      width: 100%;
+      padding: 12px 13px;
+      border-radius: 7px;
+      border: 1px solid #bdd2c6;
+      background: #fff;
+      color: #1f2d2a;
+      font-size: 15px;
+    }
+    input:focus { outline: 3px solid rgba(56,161,105,.18); border-color: #38a169; }
+    .button.primary { background: #2f855a; width: 100%; margin-top: 18px; }
+    .amount { font-size: 38px; font-weight: 800; margin: 8px 0 10px; }
+    .status { border-left: 5px solid #38a169; }
+    .blocked { border-left: 5px solid #d97706; }
+    .account-line { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid #dbe9e1; color: #61716b; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 10px; border-bottom: 1px solid #dbe9e1; text-align: left; }
+    th { background: #eaf4ee; color: #24443b; }
+    @media (max-width: 760px) {
+      .grid { grid-template-columns: 1fr; }
+      header { padding: 18px; }
+      main { margin-top: 18px; }
+    }
   </style>
 </head>
 <body>
 <header>
   <h1>${escapeHtml(title)}</h1>
-  <nav>
+  ${showNav ? `<nav>
     <a href="/">Главная</a>
     <a href="/events">Журнал</a>
     <a href="/logout">Выход</a>
-  </nav>
+  </nav>` : ''}
 </header>
 <main>${body}</main>
 </body>
@@ -160,53 +204,57 @@ async function logEvent(event) {
   }
 }
 
-function loginForm() {
-  return shell('Защищенный сайт', `
-    <section class="card">
-      <h2>Вход</h2>
+function renderLoginForm() {
+  return shell('Защищенный банк', `
+    <section class="card auth">
+      <p class="eyebrow">Демо-банк с CSRF-токеном</p>
+      <h2>Вход по логину</h2>
       <form method="post" action="/login">
-        <label>Пользователь</label>
-        <select name="username" required>
-          <option value="" selected disabled>Выберите пользователя</option>
-          ${USERS.map((user) => `<option value="${escapeHtml(user)}">${escapeHtml(user)}</option>`).join('')}
-        </select>
+        <label for="username">Логин</label>
+        <input id="username" name="username" autocomplete="username" maxlength="32" placeholder="user1" required autofocus>
         <button class="button primary" type="submit">Войти</button>
       </form>
-    </section>`);
+    </section>`, false);
+}
+
+function accountPage(session) {
+  const balance = accounts.get(session.username) || 0;
+  const attackerBalance = accounts.get('attacker') || 0;
+  return shell('Защищенный банк', `
+    <div class="grid">
+      <section class="card">
+        <p class="eyebrow">Личный кабинет</p>
+        <h2>${escapeHtml(session.username)}</h2>
+        <div class="amount">${balance} ₽</div>
+        <div class="account-line"><span>Получатель attacker</span><b>${attackerBalance} ₽</b></div>
+      </section>
+      <section class="card">
+        <p class="eyebrow">Перевод</p>
+        <h2>Новая операция</h2>
+        <form method="post" action="/transfer">
+          <input type="hidden" name="csrfToken" value="${escapeHtml(session.csrfToken)}">
+          <label>Получатель</label>
+          <input name="to" placeholder="attacker">
+          <label>Сумма</label>
+          <input name="amount" type="number" value="100" min="1">
+          <button class="button primary" type="submit">Отправить</button>
+        </form>
+      </section>
+    </div>`);
 }
 
 app.get('/', (req, res) => {
   const session = currentSession(req);
-  if (!session) return res.send(loginForm());
-
-  const balance = accounts.get(session.username) || 0;
-  const attackerBalance = accounts.get('attacker') || 0;
-  res.send(shell('Защищенный сайт', `
-    <div class="grid">
-      <section class="card">
-        <h2>${escapeHtml(session.username)}</h2>
-        <div class="amount">${balance} ₽</div>
-        <p>attacker: ${attackerBalance} ₽</p>
-      </section>
-      <section class="card">
-        <h2>Перевод</h2>
-        <form method="post" action="/transfer">
-          <input type="hidden" name="csrfToken" value="${escapeHtml(session.csrfToken)}">
-          <label>Получатель</label>
-          <input name="to" placeholder="Получатель">
-          <label>Сумма</label>
-          <input name="amount" type="number" value="100" min="1">
-          <button class="button primary" type="submit">Оплатить</button>
-        </form>
-      </section>
-    </div>`));
+  if (!session) return res.send(renderLoginForm());
+  return res.send(accountPage(session));
 });
 
 app.post('/login', async (req, res) => {
-  const username = String(req.body.username || '').trim();
-  if (!USERS.includes(username)) {
-    return res.status(400).send(shell('Защищенный сайт', '<section class="card blocked"><h2>Пользователь не выбран</h2><a class="button" href="/">Назад</a></section>'));
+  const username = String(req.body.username || '').trim().slice(0, 32);
+  if (!username) {
+    return res.status(400).send(shell('Защищенный банк', '<section class="card blocked"><h2>Введите логин</h2><a class="button" href="/">Назад</a></section>'));
   }
+  if (!accounts.has(username)) accounts.set(username, DEFAULT_BALANCE);
   const sessionId = crypto.randomBytes(24).toString('hex');
   const csrfToken = crypto.randomBytes(32).toString('hex');
   sessions.set(sessionId, { username, csrfToken, createdAt: Date.now() });
@@ -228,7 +276,7 @@ app.post('/transfer', async (req, res) => {
   if (!session) {
     transferTotal.inc({ result: 'blocked', source: 'no-session' });
     await logEvent({ type: 'transfer', source: 'no-session', result: 'blocked' });
-    return res.status(401).send(shell('Защищенный сайт', '<section class="card blocked"><h2>Вход не выполнен</h2></section>'));
+    return res.status(401).send(shell('Защищенный банк', '<section class="card blocked"><h2>Вход не выполнен</h2></section>'));
   }
 
   const submittedToken = String(req.body.csrfToken || '');
@@ -236,7 +284,7 @@ app.post('/transfer', async (req, res) => {
     csrfBlockedTotal.inc();
     transferTotal.inc({ result: 'blocked', source });
     await logEvent({ type: 'csrf_attack', username: session.username, source, result: 'blocked-invalid-token' });
-    return res.status(403).send(shell('Защищенный сайт', `
+    return res.status(403).send(shell('Защищенный банк', `
       <section class="card blocked">
         <h2>Операция отклонена</h2>
         <a class="button" href="/">Назад</a>
@@ -247,7 +295,7 @@ app.post('/transfer', async (req, res) => {
   if (!to) {
     transferTotal.inc({ result: 'blocked', source });
     await logEvent({ type: 'transfer', username: session.username, source, result: 'blocked-empty-recipient' });
-    return res.status(400).send(shell('Защищенный сайт', '<section class="card blocked"><h2>Получатель не указан</h2><a class="button" href="/">Назад</a></section>'));
+    return res.status(400).send(shell('Защищенный банк', '<section class="card blocked"><h2>Получатель не указан</h2><a class="button" href="/">Назад</a></section>'));
   }
 
   const amount = Math.max(1, Number.parseInt(req.body.amount || '0', 10));
@@ -255,14 +303,14 @@ app.post('/transfer', async (req, res) => {
   if (current < amount) {
     transferTotal.inc({ result: 'blocked', source });
     await logEvent({ type: 'transfer', username: session.username, to, amount, source, result: 'blocked-no-money' });
-    return res.status(400).send(shell('Защищенный сайт', '<section class="card blocked"><h2>Недостаточно средств</h2></section>'));
+    return res.status(400).send(shell('Защищенный банк', '<section class="card blocked"><h2>Недостаточно средств</h2></section>'));
   }
 
   accounts.set(session.username, current - amount);
   accounts.set(to, (accounts.get(to) || 0) + amount);
   transferTotal.inc({ result: 'success', source });
   await logEvent({ type: 'transfer', username: session.username, to, amount, source, result: 'success' });
-  res.send(shell('Защищенный сайт', `
+  res.send(shell('Защищенный банк', `
     <section class="card status">
       <h2>Перевод выполнен</h2>
       <p>${escapeHtml(session.username)} → ${escapeHtml(to)}</p>
@@ -281,7 +329,7 @@ app.get('/events', (req, res) => {
       <td>${escapeHtml(event.source || '')}</td>
       <td>${escapeHtml(event.result || '')}</td>
     </tr>`).join('');
-  res.send(shell('Защищенный сайт', `
+  res.send(shell('Защищенный банк', `
     <section class="card">
       <h2>Журнал</h2>
       <table>

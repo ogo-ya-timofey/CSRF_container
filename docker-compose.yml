@@ -1,7 +1,9 @@
+name: csrf-demo
+
 services:
   nginx:
     image: nginx:alpine
-    container_name: markin_nginx
+    container_name: nginx
     ports:
       - "8281:80"
       - "8282:81"
@@ -15,7 +17,8 @@ services:
 
   unsafe-site:
     build: .
-    container_name: markin_unsafe_site
+    image: unsafe-site
+    container_name: unsafe-site
     command: ["node", "unsafe-site.js"]
     ports:
       - "8181:5000"
@@ -32,7 +35,8 @@ services:
 
   safe-site:
     build: .
-    container_name: markin_safe_site
+    image: safe-site
+    container_name: safe-site
     command: ["node", "safe-site.js"]
     ports:
       - "8182:5001"
@@ -49,20 +53,21 @@ services:
 
   attacker-site:
     build: .
-    container_name: markin_attacker_site
+    image: attacker-site
+    container_name: attacker-site
     command: ["node", "attacker-site.js"]
     ports:
       - "8183:5002"
     environment:
       PORT: 5002
-      UNSAFE_HOME_URL: http://localhost:8181/
-      SAFE_HOME_URL: http://localhost:8182/
-      UNSAFE_TRANSFER_URL: http://localhost:8181/transfer
-      SAFE_TRANSFER_URL: http://localhost:8182/transfer
+      UNSAFE_HOME_URL: http://localhost:8281/
+      SAFE_HOME_URL: http://localhost:8282/
+      UNSAFE_TRANSFER_URL: http://localhost:8281/transfer
+      SAFE_TRANSFER_URL: http://localhost:8282/transfer
 
   db:
     image: postgres:16-alpine
-    container_name: markin_db
+    container_name: db
     environment:
       POSTGRES_DB: markindb
       POSTGRES_USER: markinuser
@@ -72,7 +77,7 @@ services:
 
   adminer:
     image: adminer:latest
-    container_name: markin_adminer
+    container_name: adminer
     ports:
       - "8184:8080"
     environment:
@@ -82,3 +87,8 @@ services:
 
 volumes:
   postgres_data:
+    name: postgres-data
+
+networks:
+  default:
+    name: network
