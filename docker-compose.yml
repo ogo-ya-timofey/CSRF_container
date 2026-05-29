@@ -1,0 +1,84 @@
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: markin_nginx
+    ports:
+      - "8281:80"
+      - "8282:81"
+      - "8283:82"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - unsafe-site
+      - safe-site
+      - attacker-site
+
+  unsafe-site:
+    build: .
+    container_name: markin_unsafe_site
+    command: ["node", "unsafe-site.js"]
+    ports:
+      - "8181:5000"
+    environment:
+      PORT: 5000
+      ENABLE_DATABASE: "true"
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: markindb
+      DB_USER: markinuser
+      DB_PASSWORD: markinpassword
+    depends_on:
+      - db
+
+  safe-site:
+    build: .
+    container_name: markin_safe_site
+    command: ["node", "safe-site.js"]
+    ports:
+      - "8182:5001"
+    environment:
+      PORT: 5001
+      ENABLE_DATABASE: "true"
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: markindb
+      DB_USER: markinuser
+      DB_PASSWORD: markinpassword
+    depends_on:
+      - db
+
+  attacker-site:
+    build: .
+    container_name: markin_attacker_site
+    command: ["node", "attacker-site.js"]
+    ports:
+      - "8183:5002"
+    environment:
+      PORT: 5002
+      UNSAFE_HOME_URL: http://localhost:8181/
+      SAFE_HOME_URL: http://localhost:8182/
+      UNSAFE_TRANSFER_URL: http://localhost:8181/transfer
+      SAFE_TRANSFER_URL: http://localhost:8182/transfer
+
+  db:
+    image: postgres:16-alpine
+    container_name: markin_db
+    environment:
+      POSTGRES_DB: markindb
+      POSTGRES_USER: markinuser
+      POSTGRES_PASSWORD: markinpassword
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  adminer:
+    image: adminer:latest
+    container_name: markin_adminer
+    ports:
+      - "8184:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+    depends_on:
+      - db
+
+volumes:
+  postgres_data:

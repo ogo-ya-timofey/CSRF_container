@@ -1,0 +1,21 @@
+{
+  "name": "markin-csrf-separate-sites",
+  "version": "2.0.0",
+  "description": "Три независимых учебных Node.js-сайта для демонстрации CSRF: уязвимый сайт, защищенный сайт и сайт злоумышленника.",
+  "type": "commonjs",
+  "scripts": {
+    "start:unsafe": "node unsafe-site.js",
+    "start:safe": "node safe-site.js",
+    "start:attacker": "node attacker-site.js",
+    "check": "node --check unsafe-site.js && node --check safe-site.js && node --check attacker-site.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "express": "^5.2.1",
+    "pg": "^8.13.1",
+    "prom-client": "^15.1.3"
+  }
+}

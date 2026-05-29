@@ -1,0 +1,18 @@
+global:
+  scrape_interval: 10s
+
+scrape_configs:
+  - job_name: "unsafe-site"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["unsafe-site:5000"]
+
+  - job_name: "safe-site"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["safe-site:5001"]
+
+  - job_name: "attacker-site"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["attacker-site:5002"]

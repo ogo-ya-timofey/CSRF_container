@@ -1,0 +1,187 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: markin-nginx-config
+  labels:
+    app: markin-csrf-demo
+data:
+  default.conf: |
+    server {
+        listen 80;
+        server_name unsafe.localhost;
+        location / {
+            proxy_pass http://127.0.0.1:5000;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+    }
+
+    server {
+        listen 81;
+        server_name safe.localhost;
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        location / {
+            proxy_pass http://127.0.0.1:5001;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+    }
+
+    server {
+        listen 82;
+        server_name attacker.localhost;
+        location / {
+            proxy_pass http://127.0.0.1:5002;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+    }
+
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: markin-pod
+  labels:
+    app: markin-csrf-demo
+spec:
+  containers:
+    - name: nginx
+      image: nginx:alpine
+      ports:
+        - containerPort: 80
+        - containerPort: 81
+        - containerPort: 82
+      volumeMounts:
+        - name: nginx-config
+          mountPath: /etc/nginx/conf.d/default.conf
+          subPath: default.conf
+
+    - name: unsafe-site
+      image: ogoyatimofey/lr6_markin:1.0
+      imagePullPolicy: IfNotPresent
+      command: ["node", "unsafe-site.js"]
+      ports:
+        - containerPort: 5000
+      env:
+        - name: PORT
+          value: "5000"
+        - name: ENABLE_DATABASE
+          value: "true"
+        - name: DB_HOST
+          value: "127.0.0.1"
+        - name: DB_PORT
+          value: "5432"
+        - name: DB_NAME
+          value: "markindb"
+        - name: DB_USER
+          value: "markinuser"
+        - name: DB_PASSWORD
+          value: "markinpassword"
+
+    - name: safe-site
+      image: ogoyatimofey/lr6_markin:1.0
+      imagePullPolicy: IfNotPresent
+      command: ["node", "safe-site.js"]
+      ports:
+        - containerPort: 5001
+      env:
+        - name: PORT
+          value: "5001"
+        - name: ENABLE_DATABASE
+          value: "true"
+        - name: DB_HOST
+          value: "127.0.0.1"
+        - name: DB_PORT
+          value: "5432"
+        - name: DB_NAME
+          value: "markindb"
+        - name: DB_USER
+          value: "markinuser"
+        - name: DB_PASSWORD
+          value: "markinpassword"
+
+    - name: attacker-site
+      image: ogoyatimofey/lr6_markin:1.0
+      imagePullPolicy: IfNotPresent
+      command: ["node", "attacker-site.js"]
+      ports:
+        - containerPort: 5002
+      env:
+        - name: PORT
+          value: "5002"
+        - name: UNSAFE_HOME_URL
+          value: "http://localhost:8081/"
+        - name: SAFE_HOME_URL
+          value: "http://localhost:8082/"
+        - name: UNSAFE_TRANSFER_URL
+          value: "http://localhost:8081/transfer"
+        - name: SAFE_TRANSFER_URL
+          value: "http://localhost:8082/transfer"
+
+    - name: db
+      image: postgres:16-alpine
+      ports:
+        - containerPort: 5432
+      env:
+        - name: POSTGRES_DB
+          value: "markindb"
+        - name: POSTGRES_USER
+          value: "markinuser"
+        - name: POSTGRES_PASSWORD
+          value: "markinpassword"
+      volumeMounts:
+        - name: postgres-data
+          mountPath: /var/lib/postgresql/data
+
+    - name: adminer
+      image: adminer:latest
+      ports:
+        - containerPort: 8080
+      env:
+        - name: ADMINER_DEFAULT_SERVER
+          value: "127.0.0.1"
+
+  volumes:
+    - name: nginx-config
+      configMap:
+        name: markin-nginx-config
+    - name: postgres-data
+      emptyDir: {}
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: markin-service
+spec:
+  type: NodePort
+  selector:
+    app: markin-csrf-demo
+  ports:
+    - name: unsafe-web
+      port: 80
+      targetPort: 80
+      nodePort: 31081
+    - name: safe-web
+      port: 81
+      targetPort: 81
+      nodePort: 31082
+    - name: attacker-web
+      port: 82
+      targetPort: 82
+      nodePort: 31083
+    - name: adminer
+      port: 8080
+      targetPort: 8080
+      nodePort: 31084
